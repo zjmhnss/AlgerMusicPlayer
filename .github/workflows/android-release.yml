@@ -1,0 +1,71 @@
+name: Android Release
+
+on:
+  push:
+    tags:
+      - 'android-v*'
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Release tag name (e.g. android-v1.0.0)'
+        required: true
+        default: 'android-v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x android/gradlew
+
+      - name: Resolve release tag
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag_name }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Run unit tests and assemble Release APK
+        working-directory: android
+        run: ./gradlew testDebugUnitTest assembleRelease
+
+      - name: Prepare APK asset
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk "AlgerMusicPlayer-${{ steps.meta.outputs.tag }}.apk"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: AlgerMusicPlayer Android ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          files: AlgerMusicPlayer-${{ steps.meta.outputs.tag }}.apk
+          body: |
+            ## AlgerMusicPlayer 安卓原生版 ${{ steps.meta.outputs.tag }}
+
+            - 基于 Kotlin + Jetpack Compose + Media3 原生构建
+            - 支持发现推荐、分类搜索、歌单/专辑详情、双语同步歌词
+            - 支持二维码扫码登录与 Cookie 登录
+            - 混合模式 API + 内置多源完整版解锁（咪咕 → 酷我 → 酷狗 → GDStudio）
+            - 支持后台播放、通知栏/锁屏媒体控制、歌曲下载与本地音频扫描
+
+            > 注：未配置自定义签名证书时默认使用 debug 签名，下载 APK 后可直接安装覆盖更新。
